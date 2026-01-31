@@ -25,8 +25,14 @@ function jsonpRequest(url: string): Promise<any> {
 }
 
 export const sheetsApi = {
-  async getAll(sheetName: string) {
-    const url = `${APPS_SCRIPT_URL}?action=GET_ALL&sheet=${sheetName}`;
+  async getAll(sheetName: string, options?: { limit?: number; offset?: number; orderBy?: string; order?: 'asc' | 'desc' }) {
+    let url = `${APPS_SCRIPT_URL}?action=GET_ALL&sheet=${sheetName}`;
+    if (options) {
+      if (options.limit) url += `&limit=${options.limit}`;
+      if (options.offset) url += `&offset=${options.offset}`;
+      if (options.orderBy) url += `&orderBy=${options.orderBy}`;
+      if (options.order) url += `&order=${options.order}`;
+    }
     const result = await jsonpRequest(url);
     if (!result.success) throw new Error(result.error);
     return result.data;

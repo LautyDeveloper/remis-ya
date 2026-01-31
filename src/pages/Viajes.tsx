@@ -47,11 +47,11 @@ import { toast } from '@/hooks/use-toast';
 const metodoPagoOptions: MetodoPago[] = ['Efectivo', 'Transferencia', 'Tarjeta'];
 
 export default function Viajes() {
-  const { 
-    viajes, choferes, pasajeros, activeTelefonista,
-    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue
+  const {
+    viajes, choferes, pasajeros, activeTelefonista, viajesMetadata,
+    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue, loadMoreViajes
   } = useData();
-  
+
   const [searchTerm, setSearchTerm] = useState('');
   const [filterEstado, setFilterEstado] = useState<EstadoViaje | 'todos'>('todos');
   const [filterChofer, setFilterChofer] = useState<string>('todos');
@@ -61,9 +61,9 @@ export default function Viajes() {
     action: 'completar',
     viajeId: null,
   });
-  
+
   const suggestedChofer = getNextChoferInQueue();
-  
+
   const [formData, setFormData] = useState({
     origen: '',
     destino: '',
@@ -78,15 +78,15 @@ export default function Viajes() {
   const filteredViajes = useMemo(() => {
     return viajes
       .filter(v => {
-        const matchSearch = 
+        const matchSearch =
           v?.pasajeroNombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           v?.choferNombre?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           v?.origen?.toLowerCase().includes(searchTerm.toLowerCase()) ||
           v?.destino?.toLowerCase().includes(searchTerm.toLowerCase());
-        
+
         const matchEstado = filterEstado === 'todos' || v?.estado === filterEstado;
         const matchChofer = filterChofer === 'todos' || v.choferId.toString() === filterChofer;
-        
+
         return matchSearch && matchEstado && matchChofer;
       })
       .sort((a, b) => parseISO(b.fechaHora).getTime() - parseISO(a.fechaHora).getTime());
@@ -435,6 +435,12 @@ export default function Viajes() {
       </div>
 
       {/* Viajes List */}
+      <div className="flex items-center justify-between text-sm text-muted-foreground my-2">
+        <span>
+          Mostrando {filteredViajes.length} de {viajesMetadata.total} viajes
+        </span>
+      </div>
+
       <div className="bg-card rounded-xl border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -496,6 +502,19 @@ export default function Viajes() {
         )}
       </div>
 
+      {/* Load More Button */}
+      {viajesMetadata.hasMore && (
+        <div className="flex justify-center pt-4">
+          <Button
+            variant="outline"
+            onClick={loadMoreViajes}
+            disabled={isLoading && filteredViajes.length > 0}
+          >
+            {isLoading ? 'Cargando...' : 'Cargar más viajes'}
+          </Button>
+        </div>
+      )}
+
       {/* Confirm Dialog */}
       <AlertDialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog({ ...confirmDialog, open })}>
         <AlertDialogContent>
@@ -504,7 +523,7 @@ export default function Viajes() {
               {confirmDialog.action === 'completar' ? '¿Completar viaje?' : '¿Cancelar viaje?'}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirmDialog.action === 'completar' 
+              {confirmDialog.action === 'completar'
                 ? 'El chofer volverá a estar disponible y pasará al final de la cola.'
                 : 'Esta acción no se puede deshacer.'}
             </AlertDialogDescription>

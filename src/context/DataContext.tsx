@@ -13,6 +13,7 @@ interface DataContextType {
   pasajeros: Pasajero[];
   telefonistas: Telefonista[];
   viajes: Viaje[];
+  viajesMetadata: { total: number; hasMore: boolean; offset: number };
   reservas: Reserva[];
   isLoading: boolean;
   error: Error | null;
@@ -38,6 +39,7 @@ interface DataContextType {
   deleteViaje: (id: number) => Promise<void>;
   completarViaje: (id: number) => Promise<void>;
   cancelarViaje: (id: number) => Promise<void>;
+  loadMoreViajes: () => Promise<void>;
 
   // Reserva actions
   addReserva: (reserva: Omit<Reserva, 'id'>) => Promise<void>;
@@ -91,6 +93,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [pasajeros, setPasajeros] = useState<Pasajero[]>([]);
   const [telefonistas, setTelefonistas] = useState<Telefonista[]>([]);
   const [viajes, setViajes] = useState<Viaje[]>([]);
+  const [viajesMetadata, setViajesMetadata] = useState({ total: 0, hasMore: false, offset: 0 });
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [activeTelefonista, setActiveTelefonista] = useState<Telefonista | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -103,7 +106,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         sheetsApi.getAll('Choferes'),
         sheetsApi.getAll('Pasajeros'),
         sheetsApi.getAll('Telefonistas'),
-        sheetsApi.getAll('Viajes'),
+        sheetsApi.getAll('Viajes', { limit: 20, orderBy: 'fechaHora', order: 'desc' }),
         sheetsApi.getAll('Reservas'),
       ]);
 
@@ -151,9 +154,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
         .filter((t: Telefonista) => t.id > 0)
       );
 
-      // ✅ Procesar Viajes con validación de ID
+      // ✅ Procesar Viajes (Pagination response handling)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setViajes(viajesData
+      const viajesRaw = (viajesData as any).items ? (viajesData as any).items : viajesData;
+      const totalViajes = (viajesData as any).total || (Array.isArray(viajesData) ? viajesData.length : 0);
+      const hasMoreViajes = (viajesData as any).hasMore || false;
+
+      setViajesMetadata({
+        total: totalViajes,
+        hasMore: hasMoreViajes,
+        offset: 20 // Initial limit
+      });
+
+      setViajes(viajesRaw
         .map((v: any) => ({
           ...v,
           id: safeNumber(v.id),
@@ -195,7 +208,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const addChofer = async (choferData: Omit<Chofer, 'id' | 'posicionCola'>) => {
     setIsLoading(true);
     try {
-      const updatedData = await sheetsApi.add('Choferes', choferData);
+      // ✅ CALCULAR LA SIGUIENTE POSICIÓN AUTOMÁTICAMENTE
+      const maxPosicion = choferes.length > 0
+        ? Math.max(...choferes.map(c => c.posicionCola))
+        : 0;
+
+      const choferConPosicion = {
+        ...choferData,
+        posicionCola: maxPosicion + 1
+      };
+
+      const updatedData = await sheetsApi.add('Choferes', choferConPosicion);
       console.log('🔍 Add Chofer Response:', updatedData);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       setChoferes(updatedData
@@ -477,6 +500,51 @@ export function DataProvider({ children }: { children: ReactNode }) {
     await updateViaje(id, { estado: 'cancelado' });
   };
 
+  const loadMoreViajes = async () => {
+    if (isLoading || !viajesMetadata.hasMore) return;
+
+    setIsLoading(true);
+    try {
+      console.log('Fetching more viajes...', { offset: viajesMetadata.offset });
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const response: any = await sheetsApi.getAll('Viajes', {
+        limit: 20,
+        offset: viajesMetadata.offset,
+        orderBy: 'fechaHora',
+        order: 'desc'
+      });
+
+      const newViajesRaw = response.items || [];
+      const totalViajes = response.total || viajesMetadata.total;
+      const hasMoreViajes = response.hasMore || false;
+      const currentOffset = viajesMetadata.offset;
+
+      const newViajes = newViajesRaw
+        .map((v: any) => ({
+          ...v,
+          id: safeNumber(v.id),
+          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
+          choferId: safeNumber(v.choferId),
+          telefonistaId: safeNumber(v.telefonistaId),
+          monto: safeNumber(v.monto, 0),
+        }))
+        .filter((v: Viaje) => v.id > 0);
+
+      setViajes(prev => [...prev, ...newViajes]);
+      setViajesMetadata({
+        total: totalViajes,
+        hasMore: hasMoreViajes,
+        offset: currentOffset + 20
+      });
+
+    } catch (error) {
+      console.error('Error loading more viajes:', error);
+      setError(error as Error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   // Reserva CRUD
   const addReserva = async (reservaData: Omit<Reserva, 'id'>) => {
     setIsLoading(true);
@@ -667,6 +735,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       cancelarViaje,
       addReserva,
       updateReserva,
+      loadMoreViajes,
+      viajesMetadata,
       deleteReserva,
       convertirReservaAViaje,
       getNextChoferInQueue,
