@@ -48,8 +48,9 @@ const metodoPagoOptions: MetodoPago[] = ['Efectivo', 'Transferencia', 'Tarjeta']
 
 export default function Viajes() {
   const { 
-    viajes, choferes, pasajeros, activeTelefonista,
-    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue
+    viajes, choferes, pasajeros, activeTelefonista, isLoading,
+    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue,
+    loadMoreViajes, hasMoreViajes
   } = useData();
   
   const [searchTerm, setSearchTerm] = useState('');
@@ -493,6 +494,24 @@ export default function Viajes() {
             <h3 className="text-lg font-medium">No hay viajes</h3>
             <p className="text-muted-foreground">No se encontraron viajes con los filtros seleccionados</p>
           </div>
+        )}
+      </div>
+
+      {/* Pagination */}
+      <div className="flex flex-col items-center gap-4 mt-4">
+        <p className="text-sm text-muted-foreground">
+          Mostrando {viajes.length} viajes {hasMoreViajes && '(hay más disponibles)'}
+        </p>
+
+        {hasMoreViajes && (
+          <Button
+            onClick={loadMoreViajes}
+            disabled={isLoading}
+            variant="outline"
+            className="w-full sm:w-auto"
+          >
+            {isLoading ? 'Cargando...' : 'Cargar más viajes'}
+          </Button>
         )}
       </div>
 

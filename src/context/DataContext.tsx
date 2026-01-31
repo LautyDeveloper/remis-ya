@@ -55,6 +55,10 @@ interface DataContextType {
   // Active telefonista
   activeTelefonista: Telefonista | null;
   setActiveTelefonista: (telefonista: Telefonista | null) => void;
+
+  // Pagination
+  loadMoreViajes: () => Promise<void>;
+  hasMoreViajes: boolean;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -96,16 +100,64 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
+  // Pagination state for Viajes
+  const [hasMoreViajes, setHasMoreViajes] = useState(true);
+  const VIAJES_PER_PAGE = 20;
+
+  const fetchViajesData = async (append = false) => {
+    try {
+      setIsLoading(true);
+      const viajesData = await sheetsApi.getAll('Viajes', {
+        limit: VIAJES_PER_PAGE,
+        offset: append ? viajes.length : 0,
+        orderBy: 'fechaHora',
+        order: 'desc'
+      });
+
+      // ✅ Procesar Viajes con validación de ID
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const processedViajes = viajesData
+        .map((v: any) => ({
+          ...v,
+          id: safeNumber(v.id),
+          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
+          choferId: safeNumber(v.choferId),
+          telefonistaId: safeNumber(v.telefonistaId),
+          monto: safeNumber(v.monto, 0),
+        }))
+        .filter((v: Viaje) => v.id > 0);
+
+      if (append) {
+        setViajes(prev => [...prev, ...processedViajes]);
+      } else {
+        setViajes(processedViajes);
+      }
+
+      setHasMoreViajes(processedViajes.length === VIAJES_PER_PAGE);
+      setError(null);
+    } catch (err) {
+      console.error('❌ Error fetching viajes:', err);
+      setError(err as Error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const loadMoreViajes = async () => {
+    await fetchViajesData(true);
+  };
+
   const fetchData = async () => {
     try {
       setIsLoading(true);
-      const [choferesData, pasajerosData, telefonistasData, viajesData, reservasData] = await Promise.all([
+      const [choferesData, pasajerosData, telefonistasData, reservasData] = await Promise.all([
         sheetsApi.getAll('Choferes'),
         sheetsApi.getAll('Pasajeros'),
         sheetsApi.getAll('Telefonistas'),
-        sheetsApi.getAll('Viajes'),
         sheetsApi.getAll('Reservas'),
       ]);
+
+      await fetchViajesData(false);
 
       // 🔍 DEBUG: Ver qué llega desde Sheets
       console.log('🔍 RAW Choferes Data:', choferesData);
@@ -149,20 +201,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
           id: safeNumber(t.id),
         }))
         .filter((t: Telefonista) => t.id > 0)
-      );
-
-      // ✅ Procesar Viajes con validación de ID
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setViajes(viajesData
-        .map((v: any) => ({
-          ...v,
-          id: safeNumber(v.id),
-          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
-          choferId: safeNumber(v.choferId),
-          telefonistaId: safeNumber(v.telefonistaId),
-          monto: safeNumber(v.monto, 0),
-        }))
-        .filter((v: Viaje) => v.id > 0)
       );
 
       // ✅ Procesar Reservas con validación de ID
@@ -387,19 +425,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const addViaje = async (viajeData: Omit<Viaje, 'id'>) => {
     setIsLoading(true);
     try {
-      const updatedData = await sheetsApi.add('Viajes', viajeData);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setViajes(updatedData
-        .map((v: any) => ({
-          ...v,
-          id: safeNumber(v.id),
-          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
-          choferId: safeNumber(v.choferId),
-          telefonistaId: safeNumber(v.telefonistaId),
-          monto: safeNumber(v.monto, 0),
-        }))
-        .filter((v: Viaje) => v.id > 0)
-      );
+      await sheetsApi.add('Viajes', viajeData);
+      await fetchViajesData(false);
+
       // Update chofer status to en_viaje
       if (viajeData.estado === 'en_curso') {
         await updateChofer(viajeData.choferId, { estado: 'en_viaje' });
@@ -415,19 +443,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const updateViaje = async (id: number, viajeData: Partial<Viaje>) => {
     setIsLoading(true);
     try {
-      const updatedData = await sheetsApi.update('Viajes', id, viajeData);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setViajes(updatedData
-        .map((v: any) => ({
-          ...v,
-          id: safeNumber(v.id),
-          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
-          choferId: safeNumber(v.choferId),
-          telefonistaId: safeNumber(v.telefonistaId),
-          monto: safeNumber(v.monto, 0),
-        }))
-        .filter((v: Viaje) => v.id > 0)
-      );
+      await sheetsApi.update('Viajes', id, viajeData);
+      await fetchViajesData(false);
     } catch (error) {
       console.error('Error updating viaje:', error);
       setError(error as Error);
@@ -439,19 +456,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const deleteViaje = async (id: number) => {
     setIsLoading(true);
     try {
-      const updatedData = await sheetsApi.delete('Viajes', id);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      setViajes(updatedData
-        .map((v: any) => ({
-          ...v,
-          id: safeNumber(v.id),
-          pasajeroId: v.pasajeroId ? safeNumber(v.pasajeroId) : null,
-          choferId: safeNumber(v.choferId),
-          telefonistaId: safeNumber(v.telefonistaId),
-          monto: safeNumber(v.monto, 0),
-        }))
-        .filter((v: Viaje) => v.id > 0)
-      );
+      await sheetsApi.delete('Viajes', id);
+      await fetchViajesData(false);
     } catch (error) {
       console.error('Error deleting viaje:', error);
       setError(error as Error);
@@ -674,6 +680,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       resetData,
       activeTelefonista,
       setActiveTelefonista,
+      loadMoreViajes,
+      hasMoreViajes,
     }}>
       {children}
     </DataContext.Provider>
