@@ -48,8 +48,9 @@ const metodoPagoOptions: MetodoPago[] = ['Efectivo', 'Transferencia', 'Tarjeta']
 
 export default function Viajes() {
   const {
-    viajes, choferes, pasajeros, activeTelefonista, viajesMetadata,
-    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue, loadMoreViajes
+    viajes, choferes, pasajeros, activeTelefonista, isLoading,
+    addViaje, completarViaje, cancelarViaje, getNextChoferInQueue,
+    loadMoreViajes, hasMoreViajes
   } = useData();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -502,18 +503,23 @@ export default function Viajes() {
         )}
       </div>
 
-      {/* Load More Button */}
-      {viajesMetadata.hasMore && (
-        <div className="flex justify-center pt-4">
+      {/* Pagination */}
+      <div className="flex flex-col items-center gap-4 mt-4">
+        <p className="text-sm text-muted-foreground">
+          Mostrando {viajes.length} viajes {hasMoreViajes && '(hay más disponibles)'}
+        </p>
+
+        {hasMoreViajes && (
           <Button
-            variant="outline"
             onClick={loadMoreViajes}
-            disabled={isLoading && filteredViajes.length > 0}
+            disabled={isLoading}
+            variant="outline"
+            className="w-full sm:w-auto"
           >
             {isLoading ? 'Cargando...' : 'Cargar más viajes'}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Confirm Dialog */}
       <AlertDialog open={confirmDialog.open} onOpenChange={(open) => setConfirmDialog({ ...confirmDialog, open })}>
