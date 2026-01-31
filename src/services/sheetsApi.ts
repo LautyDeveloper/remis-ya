@@ -25,11 +25,23 @@ function jsonpRequest(url: string): Promise<any> {
 }
 
 export const sheetsApi = {
-  async getAll(sheetName: string) {
-    const url = `${APPS_SCRIPT_URL}?action=GET_ALL&sheet=${sheetName}`;
-    const result = await jsonpRequest(url);
-    if (!result.success) throw new Error(result.error);
-    return result.data;
+  async getAll(sheetName: string, options?: {
+    limit?: number;
+    offset?: number;
+    orderBy?: string;
+    order?: 'asc' | 'desc'
+  }) {
+    const response = await fetch(APPS_SCRIPT_URL, {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'GET_ALL',
+        sheetName,
+        ...options
+      })
+    });
+    const data = await response.json();
+    if (!data.success) throw new Error(data.error);
+    return data.data;
   },
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
